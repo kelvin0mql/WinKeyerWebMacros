@@ -4,15 +4,23 @@ Native Python web companion for a WinKeyer and CQRLOG. This is an early prototyp
 
 ## Start on DarkMini
 
-Copy the project to the Linux host, then in its directory:
+One-time setup on DarkMini, from the project directory (no sudo needed):
 
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-BIND_ADDRESS=0.0.0.0 MYCALL=YOURCALL .venv/bin/python app.py
 ```
 
-Open `http://192.168.1.128:8080/` on the trusted LAN. The default serial path is `/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0`; override it with `WINKEYER_PORT`. The Linux user needs serial-device permissions (typically membership in `dialout`). Only one process may use the WinKeyer. Do not run multiple app workers or another serial application simultaneously. Set `PORT` to change the web port.
+To start it after that:
+
+```sh
+cd ~/WinKeyerWebMacros
+./start_this_app.sh
+```
+
+Open `http://192.168.1.128:8081/` on the trusted LAN, then connect the WinKeyer in the web interface. Leave the terminal open while using the app; press Ctrl+C there to stop it. It does not start automatically after a reboot. Port `8081` avoids the `8080` port used by YWC. If the port is already in use, check whether the app is already running.
+
+The default serial path is `/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0`; override it with `WINKEYER_PORT`. The Linux user needs serial-device permissions (typically membership in `dialout`). Only one process may use the WinKeyer. Do not run multiple app workers or another serial application simultaneously. Set `PORT` to change the web port or `MYCALL` to prefill your callsign, for example `MYCALL=YOURCALL ./start_this_app.sh`.
 
 HTTP is unencrypted and there is no authentication. Restrict access with a firewall to a trusted LAN; do not expose this service to the Internet. Same-origin checks are not a substitute for network security.
 
