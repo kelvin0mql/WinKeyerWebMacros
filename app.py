@@ -3,6 +3,7 @@
 import os
 import threading
 from dataclasses import asdict
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, render_template, request
@@ -76,11 +77,6 @@ def create_app(device=None, config_path=None):
         device.connect()
         return jsonify(ok=True)
 
-    @app.post('/api/confirm-idle')
-    def confirm_idle():
-        body()
-        device.confirm_idle()
-        return jsonify(ok=True)
 
     @app.post('/api/stop')
     def stop():
@@ -95,7 +91,9 @@ def create_app(device=None, config_path=None):
 
     @app.post('/api/log')
     def log():
-        send_record(body())
+        qso = body().copy()
+        qso['end'] = datetime.now(timezone.utc).isoformat()
+        send_record(qso)
         return jsonify(message='Sent to CQRLOG; saving is not confirmed')
 
     @app.post('/api/send')
@@ -110,14 +108,21 @@ def create_app(device=None, config_path=None):
                 raise ValueError('Invalid macro index')
             with config_lock:
                 text = load_macros(path)[index].text
+            if data.get('text') != text:
+                raise ValueError('Macro changed on the server; reload the page')
         else:
             text = data.get('text')
         events = expand_macro(text, {key.upper(): value for key, value in fields.items() if isinstance(key, str)})
         message = ''.join(e.text for e in events if e.kind == 'text').strip()
         wants_log = any(e.kind == 'LOG' for e in events)
         clear_tx = any(e.kind == 'CLRTX' for e in events)
+        start_qso = any(e.kind == 'QSOSTART' for e in events)
         qso = data.get('qso', {})
         if wants_log:
+            if not isinstance(qso, dict):
+                raise ValueError('QSO fields must be an object')
+            qso = qso.copy()
+            qso['end'] = datetime.now(timezone.utc).isoformat()
             build_record(qso)
         if not operation_lock.acquire(blocking=False):
             raise WinKeyerError('Another send request is in progress')
@@ -131,7 +136,7 @@ def create_app(device=None, config_path=None):
                     return jsonify(error=f'CW may have been sent, but logging failed: {error}'), 500
         finally:
             operation_lock.release()
-        return jsonify(clear_tx=clear_tx, message='Send accepted.' + (' QSO sent to CQRLOG; saving is not confirmed.' if wants_log else ''))
+        return jsonify(clear_tx=clear_tx, start_qso=start_qso, logged=wants_log, message='Send accepted.' + (' QSO sent to CQRLOG; saving is not confirmed.' if wants_log else ''))
 
     return app
 

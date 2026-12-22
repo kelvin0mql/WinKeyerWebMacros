@@ -4,6 +4,33 @@ const $ = id => document.getElementById(id);
 let macros = [];
 let sending = false;
 let polling = false;
+let logging = false;
+const revisions = Object.fromEntries(['call', 'name', 'start', 'end', 'message'].map(id => [id, 0]));
+for (const id of Object.keys(revisions)) {
+  $(id).addEventListener('input', () => revisions[id]++);
+}
+
+function localTime(date) {
+  const pad = number => String(number).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+function beginLog(now) {
+  const previousEnd = $('end').value;
+  const endRevision = revisions.end;
+  $('end').value = localTime(now);
+  return { previousEnd, endRevision, callRevision: revisions.call, nameRevision: revisions.name };
+}
+
+function finishLog(snapshot, success) {
+  if (!success && revisions.end === snapshot.endRevision) $('end').value = snapshot.previousEnd;
+  if (success && revisions.call === snapshot.callRevision && revisions.name === snapshot.nameRevision) {
+    $('call').value = '';
+    $('name').value = '';
+    revisions.call++;
+    revisions.name++;
+  }
+}
 
 function notice(message, error = false) {
   $('notice').textContent = message;
@@ -30,13 +57,13 @@ async function request(path, method = 'GET', body) {
 }
 
 function fields() {
-  return Object.fromEntries(['mycall', 'call', 'name', 'rst'].map(id => [id, $(id).value.trim()]));
+  return Object.fromEntries(['mycall', 'myname', 'call', 'name', 'rst'].map(id => [id, $(id).value.trim()]));
 }
 
 function qsoFields() {
   const contact = fields();
-  const qso = { call: contact.call, name: contact.name };
-  for (const id of ['rst_sent', 'rst_received', 'frequency', 'band', 'exchange_sent', 'exchange_received', 'start', 'end']) {
+  const qso = { call: contact.call, name: contact.name, rst_sent: contact.rst };
+  for (const id of ['rst_received', 'frequency', 'band', 'exchange_sent', 'exchange_received', 'start', 'end']) {
     qso[id] = $(id).value.trim();
     if ((id === 'start' || id === 'end') && qso[id]) qso[id] = new Date(qso[id]).toISOString();
   }
@@ -87,18 +114,32 @@ async function send(text, macroIndex) {
     notice('A send request is already in progress.', true);
     return;
   }
+  const wantsLog = text.includes('<LOG>');
+  if (wantsLog && logging) {
+    notice('A log request is already in progress.', true);
+    return;
+  }
   sending = true;
-  const payload = { text, fields: fields(), qso: qsoFields() };
-  if (macroIndex !== undefined) payload.macro_index = macroIndex;
+  if (wantsLog) logging = true;
+  const now = new Date();
+  const startRevision = revisions.start;
+  const messageRevision = revisions.message;
+  const log = wantsLog ? beginLog(now) : null;
   try {
+    const payload = { text, fields: fields(), qso: qsoFields() };
+    if (macroIndex !== undefined) payload.macro_index = macroIndex;
     const result = await request('/api/send', 'POST', payload);
-    if (result.clear_tx) $('message').value = '';
+    if (result.start_qso && revisions.start === startRevision) $('start').value = localTime(now);
+    if (log) finishLog(log, true);
+    if (result.clear_tx && revisions.message === messageRevision) $('message').value = '';
     notice(result.message || 'Send request accepted. Check status for device state.');
     pollStatus();
   } catch (error) {
+    if (log) finishLog(log, false);
     notice(`Send failed: ${error.message}`, true);
   } finally {
     sending = false;
+    if (wantsLog) logging = false;
   }
 }
 
@@ -136,13 +177,8 @@ async function initialize() {
 
 $('edit-macros').addEventListener('click', editMacros);
 $('connect').addEventListener('click', async () => {
-  try { await request('/api/connect', 'POST', {}); notice('Connected. Check the keyer is idle before confirming.'); pollStatus(); }
+  try { await request('/api/connect', 'POST', {}); notice('Connected; the keyer buffer was cleared.'); pollStatus(); }
   catch (error) { notice(`Connection failed: ${error.message}`, true); }
-});
-$('confirm-idle').addEventListener('click', async () => {
-  if (!confirm('Have you independently verified that the keyer has finished and no output is buffered?')) return;
-  try { await request('/api/confirm-idle', 'POST', {}); notice('Idle confirmed by operator.'); pollStatus(); }
-  catch (error) { notice(`Could not confirm idle: ${error.message}`, true); }
 });
 $('cancel-edit').addEventListener('click', () => {
   $('macro-form').hidden = true;
@@ -197,16 +233,24 @@ $('speed-form').addEventListener('submit', async event => {
 });
 $('log-form').addEventListener('submit', async event => {
   event.preventDefault();
+  if (logging) {
+    notice('A log request is already in progress.', true);
+    return;
+  }
   const button = event.submitter;
-  const qso = qsoFields();
+  logging = true;
+  const log = beginLog(new Date());
   button.disabled = true;
   try {
-    await request('/api/log', 'POST', qso);
+    await request('/api/log', 'POST', qsoFields());
+    finishLog(log, true);
     notice('QSO sent to CQRLOG; saving is not confirmed.');
   } catch (error) {
+    finishLog(log, false);
     notice(`Could not log QSO: ${error.message}`, true);
   } finally {
     button.disabled = false;
+    logging = false;
   }
 });
 

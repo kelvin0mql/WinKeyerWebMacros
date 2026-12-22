@@ -43,8 +43,8 @@ class MacroEvent:
 
 
 _TAG = re.compile(r"<([A-Za-z][A-Za-z0-9_:/@-]*)>")
-_FIELDS = frozenset(("MYCALL", "CALL", "NAME", "RST"))
-_ACTIONS = frozenset(("TX", "RX", "CLRTX", "LOG"))
+_FIELDS = frozenset(("MYCALL", "MYNAME", "CALL", "NAME", "RST"))
+_ACTIONS = frozenset(("TX", "RX", "CLRTX", "LOG", "QSOSTART"))
 
 
 def _validate_text(text):

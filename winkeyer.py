@@ -1,8 +1,7 @@
-"""Conservative WinKeyer serial interface; no hardware is opened on import.
+"""WinKeyer serial interface; no hardware is opened on import.
 
 WK3 reference: https://www.k1elsystems.com/files/WK3_Datasheet_v1.3.pdf
 The caller must ensure exclusive process ownership of the serial port.
-See WinKeyer.confirm_idle for the intentionally manual completion policy.
 """
 
 import string
@@ -17,6 +16,7 @@ class WinKeyer:
     """Serial manager. All public operations are serialized within this instance."""
 
     MAX_MESSAGE = 32
+    MAX_OUTSTANDING = 64
     CHARACTERS = frozenset(string.ascii_uppercase + string.digits + " /?.,=+-")
 
     def __init__(self, port, wpm=20, serial_factory=None):
@@ -30,6 +30,8 @@ class WinKeyer:
         self._error = None
         self._firmware = None
         self._device_status = None
+        self._outstanding = 0
+        self._busy_seen = False
 
     @staticmethod
     def _validate_speed(wpm):
@@ -77,6 +79,9 @@ class WinKeyer:
                 if len(response) != 1 or not 0 < response[0] < 128:
                     raise OSError("missing or invalid firmware response")
                 self._firmware = response[0]
+                self._write(b"\x0a")
+                self._outstanding = 0
+                self._busy_seen = False
                 self._write(bytes((2, self.wpm)))
                 self._error = None
             except WinKeyerError:
@@ -97,17 +102,6 @@ class WinKeyer:
             except Exception as error:
                 self._fail(error)
 
-    def confirm_idle(self):
-        """Acknowledge independently verified idle hardware; never call automatically.
-
-        The operator must first ensure no keying or buffered output remains,
-        including after reconnect, errors, or a stop request.
-        """
-        with self._lock:
-            if self._serial is None:
-                raise WinKeyerError("not connected")
-            self._uncertain = False
-
     def send(self, text):
         """Submit up to 32 ASCII CW characters; completion remains uncertain."""
         if not isinstance(text, str) or not text or len(text) > self.MAX_MESSAGE:
@@ -118,16 +112,22 @@ class WinKeyer:
         with self._lock:
             if self._serial is None:
                 raise WinKeyerError("not connected")
-            if self._uncertain:
-                raise WinKeyerError("output may be active; operator confirmation required")
+            self._read_status()
+            if self._device_status is not None and self._device_status & 1:
+                raise WinKeyerError("WinKeyer buffer is full; try again shortly")
+            if self._outstanding + len(data) > self.MAX_OUTSTANDING:
+                raise WinKeyerError("WinKeyer queue limit reached; try again when output is idle")
             self._uncertain = True
             self._write(data)
+            self._outstanding += len(data)
 
     def stop(self):
         """Request immediate buffer clear; it is not an idle confirmation."""
         with self._lock:
             self._uncertain = True
             self._write(b"\x0a")
+            self._outstanding = 0
+            self._busy_seen = False
 
     def set_speed(self, wpm):
         self._validate_speed(wpm)
@@ -135,18 +135,26 @@ class WinKeyer:
             self._write(bytes((2, wpm)))
             self.wpm = wpm
 
+    def _read_status(self):
+        if self._serial is not None:
+            try:
+                count = self._serial.in_waiting
+                if count:
+                    for byte in self._serial.read(count):
+                        if byte & 0xe8 == 0xc0:
+                            self._device_status = byte
+                            if byte & 4:
+                                self._busy_seen = True
+                            elif self._busy_seen:
+                                self._outstanding = 0
+                                self._busy_seen = False
+            except Exception as error:
+                self._fail(error)
+
     def status(self):
         """Drain available status bytes and return a snapshot, not completion proof."""
         with self._lock:
-            if self._serial is not None:
-                try:
-                    count = self._serial.in_waiting
-                    if count:
-                        for byte in self._serial.read(count):
-                            if byte & 0xc0 == 0xc0:
-                                self._device_status = byte
-                except Exception as error:
-                    self._fail(error)
+            self._read_status()
             return {"connected": self._serial is not None, "uncertain": self._uncertain,
                     "firmware": self._firmware, "device_status": self._device_status,
                     "wpm": self.wpm, "error": self._error}

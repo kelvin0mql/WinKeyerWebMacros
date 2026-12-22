@@ -48,7 +48,7 @@ class WinKeyerTests(unittest.TestCase):
     def test_open_status_speed_and_close(self):
         self.assertEqual(self.serial.options["baudrate"], 1200)
         self.assertEqual(self.serial.options["stopbits"], 2)
-        self.assertEqual(self.serial.writes, [b"\x00\x02", b"\x02\x14"])
+        self.assertEqual(self.serial.writes, [b"\x00\x02", b"\x0a", b"\x02\x14"])
         self.assertEqual(self.keyer.status()["firmware"], 31)
         self.keyer.set_speed(25)
         self.assertEqual(self.serial.writes[-1], b"\x02\x19")
@@ -56,10 +56,12 @@ class WinKeyerTests(unittest.TestCase):
         self.assertTrue(self.serial.closed)
         self.assertEqual(self.serial.writes[-1], b"\x00\x03")
 
+    def test_multiple_sends_need_no_manual_confirmation(self):
+        self.keyer.send("CQ")
+        self.keyer.send("DE TEST")
+        self.assertEqual(self.serial.writes[-2:], [b"CQ", b"DE TEST"])
+
     def test_uncertainty_stop_and_unsolicited_status(self):
-        with self.assertRaises(WinKeyerError):
-            self.keyer.send("CQ")
-        self.keyer.confirm_idle()
         self.keyer.send("cq 1")
         self.assertEqual(self.serial.writes[-1], b"CQ 1")
         self.serial.input.extend(b"\x80\xc4\xc0A")
@@ -67,21 +69,18 @@ class WinKeyerTests(unittest.TestCase):
         self.assertTrue(self.keyer.status()["uncertain"])
         self.keyer.stop()
         self.assertEqual(self.serial.writes[-1], b"\x0a")
-        with self.assertRaises(WinKeyerError):
-            self.keyer.send("CQ")
+        self.keyer.send("CQ")
 
     def test_invalid_input_never_written(self):
-        self.keyer.confirm_idle()
         for text in ("", "x" * 33, "\x00", "é", "x\n", "["):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.keyer.send(text)
         for speed in (True, 4, 100, 1.5):
             with self.subTest(speed=speed), self.assertRaises(ValueError):
                 self.keyer.set_speed(speed)
-        self.assertEqual(len(self.serial.writes), 2)
+        self.assertEqual(len(self.serial.writes), 3)
 
     def test_partial_write_disconnects_without_retry(self):
-        self.keyer.confirm_idle()
         self.serial.short = True
         with self.assertRaises(WinKeyerError):
             self.keyer.send("CQ")
@@ -91,7 +90,6 @@ class WinKeyerTests(unittest.TestCase):
         self.assertFalse(self.keyer.status()["connected"])
 
     def test_read_failure_and_reconnect_stay_uncertain(self):
-        self.keyer.confirm_idle()
         self.serial.failure = "unplugged"
         with self.assertRaises(WinKeyerError):
             self.keyer.status()
@@ -111,8 +109,7 @@ class WinKeyerTests(unittest.TestCase):
         self.assertTrue(self.serial.closed)
         self.assertFalse(other.status()["connected"])
 
-    def test_concurrent_send_only_one_accepted(self):
-        self.keyer.confirm_idle()
+    def test_concurrent_sends_are_serialized(self):
         barrier = threading.Barrier(3)
         results = []
 
@@ -130,8 +127,29 @@ class WinKeyerTests(unittest.TestCase):
         barrier.wait()
         for thread in threads:
             thread.join()
-        self.assertCountEqual(results, ["sent", "rejected"])
-        self.assertEqual(self.serial.writes.count(b"CQ"), 1)
+        self.assertCountEqual(results, ["sent", "sent"])
+        self.assertEqual(self.serial.writes.count(b"CQ"), 2)
+
+    def test_queue_limit_and_status_flow_control(self):
+        self.keyer.send("A" * 32)
+        self.keyer.send("B" * 32)
+        with self.assertRaisesRegex(WinKeyerError, "queue limit"):
+            self.keyer.send("C")
+        self.serial.input.extend(b"\xc5")
+        with self.assertRaisesRegex(WinKeyerError, "buffer is full"):
+            self.keyer.send("C")
+        self.serial.input.extend(b"\xc4\xc0")
+        self.keyer.send("C")
+        self.assertEqual(self.serial.writes[-1], b"C")
+
+    def test_idle_without_busy_does_not_reset_queue(self):
+        self.keyer.send("A" * 32)
+        self.keyer.send("B" * 32)
+        self.serial.input.extend(b"\xc0\xc8")
+        with self.assertRaisesRegex(WinKeyerError, "queue limit"):
+            self.keyer.send("C")
+        self.keyer.stop()
+        self.keyer.send("C")
 
 
 if __name__ == "__main__":

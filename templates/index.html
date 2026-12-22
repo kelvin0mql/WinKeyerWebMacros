@@ -19,8 +19,7 @@
     <section aria-labelledby="status-heading">
       <h2 id="status-heading">Status</h2>
       <p id="status-summary">Waiting for status…</p>
-      <div class="actions"><button id="connect" type="button">Connect WinKeyer</button><button id="confirm-idle" type="button" class="secondary">Confirm output is idle</button></div>
-      <p>After connecting or sending, confirm output is idle only after you have independently checked the keyer has finished.</p>
+      <div class="actions"><button id="connect" type="button">Connect WinKeyer</button></div>
       <details open><summary>Device details</summary><pre id="status-details"></pre></details>
     </section>
 
@@ -28,6 +27,7 @@
       <h2 id="fields-heading">Contact</h2>
       <div class="grid">
         <label>My call<input id="mycall" autocomplete="off" autocapitalize="characters"></label>
+        <label>My name<input id="myname" autocomplete="off"></label>
         <label>Call<input id="call" autocomplete="off" autocapitalize="characters"></label>
         <label>Name<input id="name" autocomplete="off"></label>
         <label>Report<input id="rst" autocomplete="off" inputmode="numeric"></label>
@@ -38,7 +38,7 @@
       <div class="section-heading"><h2 id="macros-heading">Macros</h2><button id="edit-macros" type="button" disabled>Edit</button></div>
       <div id="macros" class="macro-grid"><p>Loading macros…</p></div>
       <form id="macro-form" hidden>
-        <p>Supported fldigi tags: &lt;MYCALL&gt;, &lt;CALL&gt;, &lt;NAME&gt;, &lt;RST&gt;, &lt;TX&gt;, &lt;RX&gt;, &lt;CLRTX&gt;, and &lt;LOG&gt;.</p>
+        <p>Tags: &lt;MYCALL&gt;, &lt;MYNAME&gt;, &lt;CALL&gt;, &lt;NAME&gt;, &lt;RST&gt;, &lt;TX&gt;, &lt;RX&gt;, &lt;CLRTX&gt;, &lt;QSOSTART&gt;, and &lt;LOG&gt;. QSOSTART is specific to this app.</p>
         <div id="macro-editor"></div>
         <div class="actions"><button type="submit">Save macros</button><button id="cancel-edit" class="secondary" type="button">Cancel</button></div>
       </form>
@@ -63,9 +63,10 @@
     <section aria-labelledby="log-heading">
       <h2 id="log-heading">Log QSO</h2>
       <p>Call and name are taken from the contact fields above. If frequency is blank, 20m uses an approximate 14.025 MHz; enter the actual frequency when known.</p>
+      <p>A successful QSOSTART send sets Start to the invocation time. Logging sets End to the invocation time and clears Call and Name only after the server accepts the log; other fields remain. Changes made while a request is pending are preserved. CQRLOG saving is not confirmed, and the server supplies the recorded end time.</p>
+      <p>The Report field above is logged as RST sent. On failure, contact fields are retained.</p>
       <form id="log-form">
         <div class="grid">
-          <label>RST sent<input id="rst_sent" autocomplete="off"></label>
           <label>RST received<input id="rst_received" autocomplete="off"></label>
           <label>Frequency (MHz)<input id="frequency" autocomplete="off"></label>
           <label>Band<input id="band" autocomplete="off"></label>

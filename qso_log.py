@@ -30,8 +30,8 @@ def build_record(fields):
         return parsed.astimezone(timezone.utc)
 
     now = datetime.now(timezone.utc)
-    start = timestamp("start", now)
     end = timestamp("end", now)
+    start = timestamp("start", end)
     if end < start:
         raise ValueError("End time precedes start time")
     call = value("call", True).upper()
