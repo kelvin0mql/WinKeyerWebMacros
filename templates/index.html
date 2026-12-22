@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WinKeyer Macros</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1>WinKeyer Macros</h1><p>Station control</p></div>
+      <button id="stop" class="stop" type="button">Stop / clear</button>
+    </header>
+
+    <div id="notice" role="status" aria-live="polite"></div>
+
+    <section aria-labelledby="status-heading">
+      <h2 id="status-heading">Status</h2>
+      <p id="status-summary">Waiting for status…</p>
+      <div class="actions"><button id="connect" type="button">Connect WinKeyer</button><button id="confirm-idle" type="button" class="secondary">Confirm output is idle</button></div>
+      <p>After connecting or sending, confirm output is idle only after you have independently checked the keyer has finished.</p>
+      <details open><summary>Device details</summary><pre id="status-details"></pre></details>
+    </section>
+
+    <section aria-labelledby="fields-heading">
+      <h2 id="fields-heading">Contact</h2>
+      <div class="grid">
+        <label>My call<input id="mycall" autocomplete="off" autocapitalize="characters"></label>
+        <label>Call<input id="call" autocomplete="off" autocapitalize="characters"></label>
+        <label>Name<input id="name" autocomplete="off"></label>
+        <label>Report<input id="rst" autocomplete="off" inputmode="numeric"></label>
+      </div>
+    </section>
+
+    <section aria-labelledby="macros-heading">
+      <div class="section-heading"><h2 id="macros-heading">Macros</h2><button id="edit-macros" type="button" disabled>Edit</button></div>
+      <div id="macros" class="macro-grid"><p>Loading macros…</p></div>
+      <form id="macro-form" hidden>
+        <p>Supported fldigi tags: &lt;MYCALL&gt;, &lt;CALL&gt;, &lt;NAME&gt;, &lt;RST&gt;, &lt;TX&gt;, &lt;RX&gt;, &lt;CLRTX&gt;, and &lt;LOG&gt;.</p>
+        <div id="macro-editor"></div>
+        <div class="actions"><button type="submit">Save macros</button><button id="cancel-edit" class="secondary" type="button">Cancel</button></div>
+      </form>
+    </section>
+
+    <section aria-labelledby="send-heading">
+      <h2 id="send-heading">Send text</h2>
+      <form id="send-form">
+        <label>Message<textarea id="message" rows="3" required></textarea></label>
+        <button type="submit">Send text</button>
+      </form>
+    </section>
+
+    <section aria-labelledby="speed-heading">
+      <h2 id="speed-heading">Speed</h2>
+      <form id="speed-form" class="inline-form">
+        <label>Words per minute<input id="speed" type="number" min="1" step="1" required inputmode="numeric"></label>
+        <button type="submit">Set speed</button>
+      </form>
+    </section>
+
+    <section aria-labelledby="log-heading">
+      <h2 id="log-heading">Log QSO</h2>
+      <p>Call and name are taken from the contact fields above. If frequency is blank, 20m uses an approximate 14.025 MHz; enter the actual frequency when known.</p>
+      <form id="log-form">
+        <div class="grid">
+          <label>RST sent<input id="rst_sent" autocomplete="off"></label>
+          <label>RST received<input id="rst_received" autocomplete="off"></label>
+          <label>Frequency (MHz)<input id="frequency" autocomplete="off"></label>
+          <label>Band<input id="band" autocomplete="off"></label>
+          <label>Exchange sent<input id="exchange_sent" autocomplete="off"></label>
+          <label>Exchange received<input id="exchange_received" autocomplete="off"></label>
+          <label>Start<input id="start" type="datetime-local"></label>
+          <label>End<input id="end" type="datetime-local"></label>
+        </div>
+        <button type="submit">Log QSO</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
