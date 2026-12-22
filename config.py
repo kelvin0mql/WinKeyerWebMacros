@@ -132,8 +132,32 @@ def load_macros(path):
 def save_macros(path, macros):
     """Validate and atomically replace path with UTF-8 JSON; parent must exist."""
     _validate(macros)
-    path = Path(path)
     data = {"macros": [{"name": macro.name, "text": macro.text} for macro in macros]}
+    _save_json(path, data)
+
+
+def load_station(path):
+    defaults = {"mycall": os.environ.get("MYCALL", "N0MQL"), "myname": "Kel"}
+    try:
+        with open(path, encoding="utf-8") as file:
+            data = json.load(file)
+    except FileNotFoundError:
+        return defaults
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ValueError("invalid station JSON") from error
+    if not isinstance(data, dict) or set(data) != set(defaults) or any(not isinstance(value, str) for value in data.values()):
+        raise ValueError("invalid station settings")
+    return data
+
+
+def save_station(path, station):
+    if not isinstance(station, dict) or set(station) != {"mycall", "myname"} or any(not isinstance(value, str) for value in station.values()):
+        raise ValueError("invalid station settings")
+    _save_json(path, station)
+
+
+def _save_json(path, data):
+    path = Path(path)
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,

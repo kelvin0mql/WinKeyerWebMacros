@@ -4,19 +4,21 @@ import os
 import threading
 from dataclasses import asdict
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, render_template, request
 
-from config import Macro, expand_macro, load_macros, save_macros
+from config import Macro, expand_macro, load_macros, save_macros, load_station, save_station
 from qso_log import build_record, send_record
 from winkeyer import WinKeyer, WinKeyerError
 
 
-def create_app(device=None, config_path=None):
+def create_app(device=None, config_path=None, callsigns=None):
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = 65536
     path = config_path or os.environ.get('WINKEYER_CONFIG', 'macros.json')
+    station_path = Path(path).with_suffix('.station.json')
     device = device or WinKeyer(os.environ.get('WINKEYER_PORT', '/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0'), 18)
     operation_lock = threading.Lock()
     config_lock = threading.Lock()
@@ -56,7 +58,19 @@ def create_app(device=None, config_path=None):
     def get_config():
         with config_lock:
             macros = load_macros(path)
-        return jsonify(macros=[asdict(m) for m in macros], mycall=os.environ.get('MYCALL', ''), speed=device.wpm)
+            station = load_station(station_path)
+        return jsonify(macros=[asdict(m) for m in macros], **station, speed=device.wpm)
+
+    @app.put('/api/station')
+    def update_station():
+        values = body()
+        if not values or not set(values) <= {'mycall', 'myname'} or any(not isinstance(value, str) for value in values.values()):
+            raise ValueError('Invalid station settings')
+        with config_lock:
+            station = load_station(station_path)
+            station.update(values)
+            save_station(station_path, station)
+        return jsonify(ok=True)
 
     @app.put('/api/macros')
     def update_macros():
@@ -70,6 +84,12 @@ def create_app(device=None, config_path=None):
     @app.get('/api/status')
     def status():
         return jsonify(device.status())
+
+    @app.get('/api/callsign')
+    def latest_callsign():
+        response = jsonify(callsigns.latest() if callsigns else {'cursor': None, 'call': None})
+        response.headers['Cache-Control'] = 'no-store'
+        return response
 
     @app.post('/api/connect')
     def connect():
@@ -143,4 +163,10 @@ def create_app(device=None, config_path=None):
 
 if __name__ == '__main__':
     from waitress import serve
-    serve(create_app(), host=os.environ.get('BIND_ADDRESS', '127.0.0.1'), port=int(os.environ.get('PORT', '8080')), threads=4)
+    from log4om_listener import CallsignListener
+    callsigns = CallsignListener()
+    callsigns.start()
+    try:
+        serve(create_app(callsigns=callsigns), host=os.environ.get('BIND_ADDRESS', '127.0.0.1'), port=int(os.environ.get('PORT', '8080')), threads=4)
+    finally:
+        callsigns.close()

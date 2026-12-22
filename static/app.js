@@ -5,7 +5,9 @@ let macros = [];
 let sending = false;
 let polling = false;
 let logging = false;
-const revisions = Object.fromEntries(['call', 'name', 'start', 'end', 'message'].map(id => [id, 0]));
+let callsignCursor;
+let callsignPolling = false;
+const revisions = Object.fromEntries(['mycall', 'myname', 'call', 'name', 'start', 'end', 'message'].map(id => [id, 0]));
 for (const id of Object.keys(revisions)) {
   $(id).addEventListener('input', () => revisions[id]++);
 }
@@ -158,14 +160,35 @@ async function pollStatus() {
   }
 }
 
+async function pollCallsign() {
+  if (callsignPolling) return;
+  callsignPolling = true;
+  try {
+    const result = await request('/api/callsign');
+    if (callsignCursor !== undefined && result.cursor && result.cursor !== callsignCursor && result.call) {
+      $('call').value = result.call;
+      revisions.call++;
+      notice(`Call received from YWC: ${result.call}`);
+    }
+    callsignCursor = result.cursor;
+  } catch (_) {
+    // Keep the last cursor so the next successful poll can receive an update.
+  } finally {
+    callsignPolling = false;
+  }
+}
+
 async function initialize() {
+  const stationRevisions = { mycall: revisions.mycall, myname: revisions.myname };
   try {
     const config = await request('/api/config');
     if (!config || !Array.isArray(config.macros) || !config.macros.every(m => m && typeof m.name === 'string' && typeof m.text === 'string')) {
       throw new Error('Invalid macro configuration');
     }
     macros = config.macros.map(({ name, text }) => ({ name, text }));
-    $('mycall').value = config.mycall ?? '';
+    for (const id of ['mycall', 'myname']) {
+      if (revisions[id] === stationRevisions[id]) $(id).value = config[id] ?? '';
+    }
     $('speed').value = config.speed ?? '';
     renderMacros();
     $('edit-macros').disabled = false;
@@ -173,6 +196,20 @@ async function initialize() {
     $('macros').textContent = 'Macros unavailable. Reload to try again.';
     notice(`Configuration failed: ${error.message}`, true);
   }
+}
+
+let stationSave = Promise.resolve();
+for (const id of ['mycall', 'myname']) {
+  $(id).addEventListener('change', () => {
+    const value = $(id).value;
+    stationSave = stationSave.then(async () => {
+      try {
+        await request('/api/station', 'PUT', { [id]: value });
+      } catch (error) {
+        notice(`Could not save ${id === 'mycall' ? 'My call' : 'My name'}: ${error.message}`, true);
+      }
+    });
+  });
 }
 
 $('edit-macros').addEventListener('click', editMacros);
@@ -256,4 +293,6 @@ $('log-form').addEventListener('submit', async event => {
 
 initialize();
 pollStatus();
+pollCallsign();
 setInterval(pollStatus, 3000);
+setInterval(pollCallsign, 1000);

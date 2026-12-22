@@ -47,6 +47,20 @@ class AppTests(unittest.TestCase):
             self.assertEqual(send.call_count, 2)
             self.assertEqual(self.device.messages, ['EE', 'EE'])
 
+    def test_station_defaults_and_persistence(self):
+        with patch.dict('os.environ', {}, clear=True):
+            initial = self.client.get('/api/config').json
+            self.assertEqual((initial['mycall'], initial['myname']), ('N0MQL', 'Kel'))
+            macros = initial['macros']
+            for setting in ({'mycall': 'W1AW'}, {'myname': 'Alice'}):
+                self.assertEqual(self.client.put('/api/station', json=setting, headers=self.origin).status_code, 200)
+            self.assertEqual(self.client.put('/api/macros', json={'macros': macros}, headers=self.origin).status_code, 200)
+            restarted = create_app(Device(), self.path).test_client().get('/api/config').json
+            self.assertEqual((restarted['mycall'], restarted['myname']), ('W1AW', 'Alice'))
+            self.assertEqual(restarted['macros'], macros)
+            self.assertEqual(self.client.put('/api/station', json={'mycall': 12}, headers=self.origin).status_code, 400)
+            self.assertEqual(self.client.get('/api/config').json['mycall'], 'W1AW')
+
     def test_invalid_log_does_not_send_cw(self):
         data = {'text': '<TX>EE<RX><LOG>', 'fields': {}, 'qso': {}}
         self.assertEqual(self.client.post('/api/send', json=data, headers=self.origin).status_code, 400)
