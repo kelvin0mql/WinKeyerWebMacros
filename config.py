@@ -71,6 +71,8 @@ def expand_macro(text, values):
             value = values.get(tag)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{tag} must be a nonempty string")
+            if tag == "RST":
+                value = value.replace("9", "N")
             parts.append(value)
         elif tag in _ACTIONS:
             content = "".join(parts)

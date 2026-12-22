@@ -59,8 +59,14 @@ class ConfigTests(unittest.TestCase):
         result = expand_macro("<CLRTX><TX><CALL> de <MYCALL> <NAME> <RST><RX><LOG>",
                               {"CALL": "K1ABC", "MYCALL": "W1AW", "NAME": "<TX>", "RST": "599"})
         self.assertEqual(result, (MacroEvent("CLRTX"), MacroEvent("TX"),
-                                  MacroEvent("text", "K1ABC de W1AW <TX> 599"),
+                                  MacroEvent("text", "K1ABC de W1AW <TX> 5NN"),
                                   MacroEvent("RX"), MacroEvent("LOG")))
+
+    def test_rst_abbreviation_only_affects_substitution(self):
+        values = {"RST": "599", "CALL": "K9ABC"}
+        self.assertEqual(expand_macro("599 <RST> <CALL>", values),
+                         (MacroEvent("text", "599 5NN K9ABC"),))
+        self.assertEqual(values["RST"], "599")
 
     def test_empty_missing_whitespace_and_invalid_tags(self):
         self.assertEqual(expand_macro("", {}), ())

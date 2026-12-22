@@ -73,6 +73,15 @@ class AppTests(unittest.TestCase):
                 self.assertGreaterEqual(datetime.fromisoformat(fields['end']).year, datetime.now(timezone.utc).year)
                 self.assertIn(b'<RST_SENT:3>599', build_record(fields))
 
+    def test_rst_is_abbreviated_for_cw_but_not_logging(self):
+        data = {'text': '<RST><LOG>', 'fields': {'rst': '599'},
+                'qso': {'call': 'T3ST', 'band': '20m', 'rst_sent': '599'}}
+        with patch('app.send_record') as send:
+            result = self.client.post('/api/send', json=data, headers=self.origin)
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(self.device.messages, ['5NN'])
+            self.assertEqual(send.call_args.args[0]['rst_sent'], '599')
+
     def test_cross_origin_is_rejected(self):
         self.assertEqual(self.client.post('/api/stop', json={}, headers={'Origin': 'http://evil.example'}).status_code, 403)
         self.assertEqual(self.client.post('/api/stop', json={}).status_code, 403)
