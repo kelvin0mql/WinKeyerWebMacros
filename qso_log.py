@@ -5,6 +5,14 @@ import socket
 from datetime import datetime, timezone
 
 
+DEFAULT_FREQUENCIES = {
+    "160m": "1.800", "80m": "3.525", "60m": "5.332", "40m": "7.025",
+    "30m": "10.100", "20m": "14.025", "17m": "18.068", "15m": "21.025",
+    "12m": "24.890", "10m": "28.000", "6m": "50.000", "2m": "144.000",
+    "70cm": "420.000",
+}
+
+
 def build_record(fields):
     if not isinstance(fields, dict):
         raise ValueError("QSO fields must be an object")
@@ -44,9 +52,9 @@ def build_record(fields):
     if not frequency and not band:
         raise ValueError("Enter a band or frequency")
     if not frequency:
-        if band.lower() != "20m":
-            raise ValueError("Enter a frequency in MHz; a fallback is only configured for 20m")
-        frequency = "14.025"
+        frequency = DEFAULT_FREQUENCIES.get(band.lower())
+        if not frequency:
+            raise ValueError("Enter a frequency in MHz; no fallback is configured for this band")
     values = {
         "CALL": call, "MODE": "CW", "QSO_DATE": start.strftime("%Y%m%d"),
         "TIME_ON": start.strftime("%H%M%S"), "QSO_DATE_OFF": end.strftime("%Y%m%d"),

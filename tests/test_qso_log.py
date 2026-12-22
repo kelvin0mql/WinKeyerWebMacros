@@ -16,10 +16,17 @@ class LoggingTests(unittest.TestCase):
                 build_record(fields)
 
     def test_frequency_fallback_and_override(self):
-        self.assertIn(b"<FREQ:6>14.025", build_record({"call": "T3ST", "band": "20m"}))
+        frequencies = {"160m": "1.800", "80m": "3.525", "60m": "5.332",
+                       "40m": "7.025", "30m": "10.100", "20m": "14.025",
+                       "17m": "18.068", "15m": "21.025", "12m": "24.890",
+                       "10m": "28.000", "6m": "50.000", "2m": "144.000",
+                       "70cm": "420.000"}
+        for band, frequency in frequencies.items():
+            with self.subTest(band=band):
+                self.assertIn(f"<FREQ:{len(frequency)}>{frequency}".encode(), build_record({"call": "T3ST", "band": band}))
         self.assertIn(b"<FREQ:6>14.030", build_record({"call": "T3ST", "band": "20m", "frequency": "14.030"}))
         with self.assertRaises(ValueError):
-            build_record({"call": "T3ST", "band": "40m"})
+            build_record({"call": "T3ST", "band": "unknown"})
 
     @patch("qso_log.socket.socket")
     def test_udp(self, socket):

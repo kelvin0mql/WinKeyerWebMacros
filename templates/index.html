@@ -20,7 +20,7 @@
       <h2 id="status-heading">Status</h2>
       <p id="status-summary">Waiting for status…</p>
       <div class="actions"><button id="connect" type="button">Connect WinKeyer</button></div>
-      <details open><summary>Device details</summary><pre id="status-details"></pre></details>
+      <details><summary>Device details</summary><pre id="status-details"></pre></details>
     </section>
 
     <section aria-labelledby="fields-heading">
@@ -62,14 +62,15 @@
 
     <section aria-labelledby="log-heading">
       <h2 id="log-heading">Log QSO</h2>
-      <p>Call and name are taken from the contact fields above. If frequency is blank, 20m uses an approximate 14.025 MHz; enter the actual frequency when known.</p>
-      <p>A successful QSOSTART send sets Start to the invocation time. Logging sets End to the invocation time and clears Call and Name only after the server accepts the log; other fields remain. Changes made while a request is pending are preserved. CQRLOG saving is not confirmed, and the server supplies the recorded end time.</p>
-      <p>The Report field above is logged as RST sent. On failure, contact fields are retained.</p>
       <form id="log-form">
         <div class="grid">
           <label>RST received<input id="rst_received" autocomplete="off"></label>
           <label>Frequency (MHz)<input id="frequency" autocomplete="off"></label>
-          <label>Band<input id="band" autocomplete="off"></label>
+          <label>Band<select id="band">
+            <option>160m</option><option>80m</option><option>60m</option><option>40m</option>
+            <option>30m</option><option selected>20m</option><option>17m</option><option>15m</option>
+            <option>12m</option><option>10m</option><option>6m</option><option>2m</option><option>70cm</option>
+          </select></label>
           <label>Exchange sent<input id="exchange_sent" autocomplete="off"></label>
           <label>Exchange received<input id="exchange_received" autocomplete="off"></label>
           <label>Start<input id="start" type="datetime-local"></label>
@@ -77,6 +78,11 @@
         </div>
         <button type="submit">Log QSO</button>
       </form>
+      <details><summary>Logging information</summary>
+        <p>Call and name are taken from the contact fields above. Leave frequency blank to log an approximate frequency for the selected band, or enter the actual frequency when known. Clear or update it when changing bands.</p>
+        <p>A successful QSOSTART send sets Start to the invocation time. Logging sets End to the invocation time and clears Call and Name only after the server accepts the log; other fields remain. Changes made while a request is pending are preserved. CQRLOG saving is not confirmed, and the server supplies the recorded end time.</p>
+        <p>The Report field above is logged as RST sent. On failure, contact fields are retained.</p>
+      </details>
     </section>
   </main>
 </body>
